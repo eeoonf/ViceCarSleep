@@ -1,5 +1,7 @@
 # CarSleep (`CarSleep.asi`)
 
+![Vice CarSleep Banner](assets/banner.jpg)
+
 A lightweight C++ [ViceHook](https://github.com/0x000NULL/vicehook) plugin for **Grand Theft Auto VI** (Xbox Series build via Vodka / Larp) that lets you rest and sleep on the back seat of your car.
 
 > **Version:** `v0.1.0`  
