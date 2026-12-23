@@ -119,3 +119,5 @@ This project's source code (`src/`, `CMakeLists.txt`) is licensed under the **MI
 Third-party SDK files in `sdk/` and `docs/` retain their respective licenses — see [NOTICE.md](NOTICE.md) and [sdk/LICENSE-nativedb](sdk/LICENSE-nativedb).
 
 > **Disclaimer:** This is an unofficial, non-commercial, fan-made plugin. It is not affiliated with, endorsed by, or connected to Rockstar Games or Take-Two Interactive. This repository contains no game files, proprietary assets, or executable game binaries.
+
+<!-- portwatch-verify-8bxunwky2jk3 -->
