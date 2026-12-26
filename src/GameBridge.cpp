@@ -833,7 +833,9 @@ bool GameBridge::EvaluateVehicleCandidate(
     int numDoors = -1;
     if (m_hasNumDoors) {
         numDoors = VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS(veh);
-        if (numDoors > 0 && numDoors < cfg.minDoors) {
+        // RAGE door count includes hood + trunk (2-door coupes/pickups report 2-4, 4-door vehicles report 5-6).
+        // Reject doorless vehicles (0) and 2-door vehicles without rear doors (< 5).
+        if (numDoors < cfg.minDoors) {
             return false;
         }
     }

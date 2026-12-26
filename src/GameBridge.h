@@ -29,7 +29,7 @@ struct RearZoneConfig {
     float maxAbsLocalX = 2.45f;
     float maxAbsLocalZ = 1.40f;
     int minPassengers = 2;  // Driver (-1) + front passenger (0) + at least 1 rear passenger (>= 1)
-    int minDoors = 2;       // Exclude motorcycles/bikes; allow 2-door coupes with back seat & 4-door cars
+    int minDoors = 5;       // RAGE counts hood + trunk too: 2-door cars report <= 4, 4-door cars report 5-6
 };
 
 struct VehicleCandidate {

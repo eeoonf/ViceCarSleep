@@ -4,14 +4,14 @@
 
 A lightweight C++ [ViceHook](https://github.com/0x000NULL/vicehook) plugin for **Grand Theft Auto VI** (Xbox Series build via Vodka / Larp) that lets you rest and sleep on the back seat of your car.
 
-> **Version:** `v0.1.0`  
+> **Version:** `v0.1.1`  
 > **Requirements:** [ViceHook](https://github.com/0x000NULL/vicehook/releases) `0.16.0` or newer (tested on `0.29.2`)
 
 ---
 
 ## Features
 
-- **Smart Rear-Seat Detection:** Walk up to either rear door of a stationary, unlocked, driverless vehicle with a back seat (`3+` seats / `2+` doors).
+- **Smart Rear-Seat Detection:** Walk up to either rear door of a stationary, unlocked, driverless 4-door vehicle with a back seat (`3+` seats and rear doors).
 - **Owned & Last-Used Vehicle Filter:** Works on your own registered/personal vehicles as well as your current last-used vehicle (matching the game's grey stolen-vehicle map marker), while ignoring locked or random parked NPC cars.
 - **Animated Rear-Seat Entry & Seated Sleep:**
   - Enters the nearest free rear seat with the real door-opening animation (`TASK_ENTER_VEHICLE`).
@@ -107,7 +107,7 @@ You can also trigger a release manually from the **Actions → Release → Run w
 
 ## Roadmap
 
-- **v0.1.0 (Current):** Rear-door detection, owned/last-used vehicle filter, animated rear-seat entry/exit, GTA VI-styled sleep dialog, seated sleep/wake animation, clock advance, health/stamina/focus recovery, 13-language support.
+- **v0.1.1 (Current):** Rear-door detection (excludes 2-door vehicles without rear doors), owned/last-used vehicle filter, animated rear-seat entry/exit, GTA VI-styled sleep dialog, seated sleep/wake animation, clock advance, health/stamina/focus recovery, 13-language support.
 - **Future ideas:**
   - Sky/clouds camera transition during time skip.
   - Full internal sleep-deprivation / dark-eye-circles stat reset (once the safehouse bed stat hash is mapped).
