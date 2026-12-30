@@ -1,4 +1,5 @@
 #include "GameBridge.h"
+#include "ButtonIcons.h"
 #include "Logger.h"
 
 #include <windows.h>
@@ -42,6 +43,10 @@ constexpr uint64_t kNativeClearFacialIdleOverride = 0xE114E7D08D9DA933ull;
 constexpr uint64_t kNativeSetPedSweat = 0xA69C82E0D84FBFA0ull;
 constexpr uint64_t kNativeIsGameplayCamRendering = 0xB7CB1BED799F158Eull;
 constexpr uint64_t kNativeIsLoadingScreenActive = 0x6F9A64F38E2B40A7ull;
+constexpr uint64_t kNativeIsPedRunningPhoneTask = 0x7D0DA88AD501AD08ull;
+constexpr uint64_t kNativeGetPhoneModelForPed = 0xC9C4698B309482AEull;
+constexpr uint64_t kNativeGetEntityInRightHand = 0x562E4C2A72A20A2Full;
+constexpr uint64_t kNativeGetEntityInLeftHand = 0xECDA45FE2912BC38ull;
 constexpr uint64_t kNativeIsPedMale = 0x8B7745B99260A055ull;
 constexpr uint64_t kNativeRequestAnimDict = 0xCDE06B4B579D5D52ull;
 constexpr uint64_t kNativeHasAnimDictLoaded = 0xFF64BF35D8009017ull;
@@ -322,6 +327,15 @@ void GameBridge::CreateUiTextures() {
         const auto arrows = BuildArrowsUpDownPixels(64);
         m_texArrowsUpDown = m_createTextureFromPixels(arrows.data(), 64, 64);
     }
+    const auto button = [this](int& texture, const wchar_t* name, bool key) {
+        if (texture < 0) {
+            texture = m_createTextureFromPixels(BuildButtonIcon(name, key).data(), kButtonIconPx, kButtonIconPx);
+        }
+    };
+    button(m_texButtonA, L"A", false);
+    button(m_texButtonB, L"B", false);
+    button(m_texKeyConfirm, L"E", true);
+    button(m_texKeyBack, L"Backspace", true);
 
     Logger::Instance().Info(
         "Procedural UI textures created: pill=%d, dpad=%d, arrows=%d",
@@ -335,6 +349,10 @@ void GameBridge::ReleaseUiTextures() {
         if (m_texClockPill >= 0) m_releaseTexture(m_texClockPill);
         if (m_texDpadUpDown >= 0) m_releaseTexture(m_texDpadUpDown);
         if (m_texArrowsUpDown >= 0) m_releaseTexture(m_texArrowsUpDown);
+        for (int* const texture : {&m_texButtonA, &m_texButtonB, &m_texKeyConfirm, &m_texKeyBack}) {
+            if (*texture >= 0) m_releaseTexture(*texture);
+            *texture = -1;
+        }
     }
     m_texClockPill = -1;
     m_texDpadUpDown = -1;
@@ -415,6 +433,10 @@ void GameBridge::ProbeNativeSupport() {
     m_hasIsGameplayCamRendering = nativeExists(kNativeIsGameplayCamRendering) != FALSE;
     m_hasIsLoadingScreenActive = nativeExists(kNativeIsLoadingScreenActive) != FALSE;
     m_hasIsPedMale = nativeExists(kNativeIsPedMale) != FALSE;
+    m_hasPhoneTask = nativeExists(kNativeIsPedRunningPhoneTask) != FALSE;
+    m_hasPhoneInHand = nativeExists(kNativeGetPhoneModelForPed) != FALSE &&
+                       nativeExists(kNativeGetEntityInRightHand) != FALSE &&
+                       nativeExists(kNativeGetEntityInLeftHand) != FALSE;
     m_hasAnimDictNatives = nativeExists(kNativeRequestAnimDict) != FALSE && nativeExists(kNativeHasAnimDictLoaded) != FALSE;
     m_hasPlayScriptedAnim = nativeExists(kNativePlayEntityScriptedAnim) != FALSE;
     m_hasStopAnimTask = nativeExists(kNativeStopAnimTask) != FALSE;
@@ -463,6 +485,21 @@ bool GameBridge::IsPlayerEligibleOnFoot(Ped ped) const {
     if (PED::IS_PED_SWIMMING(ped)) return false;
     if (ENTITY::IS_ENTITY_IN_WATER(ped)) return false;
     return true;
+}
+
+bool GameBridge::IsPhoneOut(Ped ped) const {
+    if (m_hasPhoneTask && PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(ped, FALSE) != FALSE) return true;
+    if (!m_hasPhoneInHand) return false;
+    const auto model = static_cast<uint32_t>(vh::invoke<uint64_t>(kNativeGetPhoneModelForPed, ped));
+    if (model == 0) return false;
+    for (const uint64_t hand : {kNativeGetEntityInRightHand, kNativeGetEntityInLeftHand}) {
+        const Entity held = vh::invoke<Entity>(hand, ped);
+        if (held.valid() && ENTITY::DOES_ENTITY_EXIST(held) &&
+            static_cast<uint32_t>(ENTITY::GET_ENTITY_MODEL(held)) == model) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool GameBridge::IsPedInAnyVehicle(Ped ped) const {
@@ -680,6 +717,15 @@ void GameBridge::AdvanceClockToHour(int targetHour, int targetMinute) const {
         if (CLOCK::GET_CLOCK_HOURS() != h || CLOCK::GET_CLOCK_MINUTES() != m) {
             CLOCK::SET_CLOCK_TIME(h, m, 0, FALSE);
         }
+    }
+}
+
+int GameBridge::GetPlayedLead() const {
+    if (STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() != FALSE) return -1;
+    switch (static_cast<uint32_t>(PLAYER::VI_GET_PLAYER_CHARACTER_HASH(PLAYER::GET_PLAYER_INDEX()))) {
+        case 0x072B3FF4u: return 0;
+        case 0xD058819Fu: return 1;
+        default: return -1;
     }
 }
 
@@ -957,6 +1003,13 @@ bool GameBridge::PollNativePromptPressed() {
     return m_hudPromptPressed(m_nativePromptHandle) != FALSE;
 }
 
+// The game shows one prompt for each button, the one with the highest priority (1 to 4), whether or not the player can see
+// what it is for. In the dialog A and B are the dialog's.
+static void RaisePrompt(int handle) {
+    static const bool known = nativeExists(0x2F2E9D7635DB0AD7ull) != FALSE;
+    if (known) HUD::_UI_PROMPT_SET_PRIORITY(handle, 4);
+}
+
 void GameBridge::ShowSleepDialogPrompts(const char* sleepActionLabel, const char* backLabel) {
     if (!m_hasHudPromptFor || m_sleepDialogNativeFailed) {
         return;
@@ -980,6 +1033,7 @@ void GameBridge::ShowSleepDialogPrompts(const char* sleepActionLabel, const char
             return;
         }
         m_sleepConfirmPromptHandle = h;
+        RaisePrompt(h);
         m_activeSleepConfirmLabel = sleepActionLabel;
     }
 
@@ -991,8 +1045,24 @@ void GameBridge::ShowSleepDialogPrompts(const char* sleepActionLabel, const char
         const int h = m_hudPromptFor(backLabel, kInputContextB);
         if (h != 0) {
             m_sleepBackPromptHandle = h;
+            RaisePrompt(h);
             m_activeSleepBackLabel = backLabel;
         }
+    }
+
+    WatchPrompt("sleep", m_sleepConfirmPromptHandle, m_sleepConfirmSight);
+    WatchPrompt("back", m_sleepBackPromptHandle, m_sleepBackSight);
+}
+
+void GameBridge::WatchPrompt(const char* which, int handle, HiddenFor& sight) {
+    const int look = PromptSight::Look(handle);
+    if (!sight.Add(look)) return;
+    if (sight.Hidden()) {
+        Logger::Instance().Warn("The game does not draw the '%s' prompt (its reason: 0x%X); the mod draws the row.", which,
+                                static_cast<unsigned>(look));
+        PromptSight::LogDrawn();
+    } else {
+        Logger::Instance().Info("The game draws the '%s' prompt again.", which);
     }
 }
 
@@ -1007,6 +1077,8 @@ void GameBridge::HideSleepDialogPrompts() {
     m_sleepBackPromptHandle = 0;
     m_activeSleepConfirmLabel.clear();
     m_activeSleepBackLabel.clear();
+    m_sleepConfirmSight.Reset();
+    m_sleepBackSight.Reset();
 }
 
 bool GameBridge::PollSleepConfirmPromptPressed() {
@@ -1058,10 +1130,12 @@ void GameBridge::DrawSleepDialogOverlay(
         }
     }
 
-    const bool nativePromptsActive = (m_sleepConfirmPromptHandle != 0);
+    // A prompt can be there without being on the screen: its row is drawn here then.
+    const bool drawConfirm = m_sleepConfirmPromptHandle == 0 || m_sleepConfirmSight.Hidden();
+    const bool drawBack = m_sleepBackPromptHandle == 0 || m_sleepBackSight.Hidden();
 
     // 1) True anti-aliased rounded stadium pill for the live in-game clock ("3:42 pm" / "15:42 Uhr").
-    const float clockY = nativePromptsActive ? 0.778f : 0.760f;
+    const float clockY = 0.778f;
     const float pillW = std::clamp(timeW + 2.0f * kPillPadX, 0.072f, 0.135f);
     const float pillX = kRightEdge - pillW;
 
@@ -1075,7 +1149,7 @@ void GameBridge::DrawSleepDialogOverlay(
 
     // 2) Authentic GTA VI "ALARM" row (bold condensed uppercase text + crisp D-Pad or Arrow keycap icon, no box).
     // Right-anchored strictly to kRightEdge so alignment never drifts on any aspect ratio, resolution, or language.
-    const float alarmCenterY = nativePromptsActive ? 0.854f : 0.838f;
+    const float alarmCenterY = 0.854f;
     const float iconW = 0.0168f;
     const float iconHApprox = iconW * (16.0f / 9.0f);
     const float iconX = kRightEdge - iconW;
@@ -1094,20 +1168,44 @@ void GameBridge::DrawSleepDialogOverlay(
         0xF8F9FAFFu,
         2);
 
-    // 3) Fallback rows if native hudPromptFor is unavailable on an older ViceHook build.
-    if (!nativePromptsActive) {
-        char confirmLine[160];
-        char backLine[96];
-        if (useGamepadIcons) {
-            std::snprintf(confirmLine, sizeof(confirmLine), "%s  [A]", sleepActionLabel ? sleepActionLabel : "");
-            std::snprintf(backLine, sizeof(backLine), "%s  [B]", backLabel ? backLabel : "Back");
+    // 3) Rows the game does not draw, as it draws them (measured at 2560 x 1440). It puts a single prompt of its own on the
+    // lower place.
+    constexpr float kUpperRowY = 0.9125f;
+    constexpr float kLowerRowY = 0.9605f;
+    auto drawRow = [&](const char* text, float centerY, int icon, const char* name) {
+        constexpr float kIconW = 0.01465f;
+        constexpr float kTextRight = 0.9595f;
+        constexpr float kSize = 0.0255f;
+        char line[160];
+        std::snprintf(line, sizeof(line), "%s", text ? text : "");
+        float right = kTextRight;
+        if (icon >= 0 && m_drawImage) {
+            constexpr float w = kIconW / kButtonIconFill;
+            m_drawImage(icon, kRightEdge - (kIconW + w) * 0.5f, centerY - w * (16.0f / 9.0f) * 0.5f, w, 0.0f, 1.0f);
         } else {
-            std::snprintf(confirmLine, sizeof(confirmLine), "%s  [E / Enter]", sleepActionLabel ? sleepActionLabel : "");
-            std::snprintf(backLine, sizeof(backLine), "%s  [Backspace]", backLabel ? backLabel : "Back");
+            std::snprintf(line, sizeof(line), "%s  [%s]", text ? text : "", name);
+            right = kRightEdge;
         }
-
-        drawCondensedWithShadow(confirmLine, kRightEdge, 0.885f, kAlarmSize, 0xFFFFFFFFu, 2);
-        drawCondensedWithShadow(backLine, kRightEdge, 0.932f, kAlarmSize, 0xD8E0E8FFu, 2);
+        const float top = centerY - kSize * 0.52f - 0.0036f;
+        auto put = [&](float dx, float dy, uint32_t rgba) {
+            if (m_drawTextFont) {
+                m_drawTextFont(line, right + dx, top + dy, kSize, rgba, 2, kPromptFont);
+            } else {
+                drawText(line, right + dx, top + dy, kSize, rgba, 2);
+            }
+        };
+        constexpr float x = 0.00078f, y = 0.00139f;  // two pixels
+        constexpr float around[8][2] = {{-x, 0.0f},           {x, 0.0f},           {0.0f, -y},          {0.0f, y},
+                                        {-0.7f * x, -0.7f * y}, {0.7f * x, -0.7f * y}, {-0.7f * x, 0.7f * y}, {0.7f * x, 0.7f * y}};
+        for (const auto& at : around) put(at[0], at[1], 0x000000FFu);
+        put(0.0f, 0.0f, 0xFFFFFFFFu);
+    };
+    if (drawConfirm) {
+        drawRow(sleepActionLabel, kUpperRowY, useGamepadIcons ? m_texButtonA : m_texKeyConfirm, useGamepadIcons ? "A" : "E");
+    }
+    if (drawBack) {
+        drawRow(backLabel, drawConfirm ? kLowerRowY : kUpperRowY, useGamepadIcons ? m_texButtonB : m_texKeyBack,
+                useGamepadIcons ? "B" : "Backspace");
     }
 }
 

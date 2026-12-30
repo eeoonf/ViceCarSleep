@@ -16,12 +16,14 @@ A lightweight C++ [ViceHook](https://github.com/0x000NULL/vicehook) plugin for *
 - **Animated Rear-Seat Entry & Seated Sleep:**
   - Enters the nearest free rear seat with the real door-opening animation (`TASK_ENTER_VEHICLE`).
   - Plays a seated fall-asleep animation for both Jason and Lucia (`ambient@scenarios@sit@chair@fallasleep`) before fading, and smoothly sits back upright upon waking.
+- **Phone-Aware:** No rear-seat prompt while the phone is out, so `A` and `B` stay with the phone.
 - **GTA VI-Styled Sleep Dialog:**
   - Bottom-right rounded clock pill showing the live in-game time.
   - Native GTA VI context prompts (`hudPromptFor`) + matching `ALARM` switcher with automatic Gamepad D-Pad / Keyboard Arrow keycap icons.
+  - Draws a row itself when another prompt of the game takes its button (next to a petrol pump, for one).
   - Smart default wake-up target based on current time of day (**Morning 07:00**, **Noon 12:00**, **Evening 19:00**, **Night 00:00**).
   - Automatically hides when opening the Pause Menu, Settings, or Map, and closes cleanly right after waking up.
-- **Time Skip & Recovery:** Advances the in-game clock to the chosen time of day and restores health, stamina, and focus.
+- **Time Skip & Recovery:** Advances the in-game clock to the chosen time of day and restores health, stamina, and focus. The character is no longer Tired (game build 1.0.2.1).
 - **All 13 Game Languages Built-In:** Automatically detects the active GTA VI language live via `LOCALIZATION::GET_CURRENT_LANGUAGE()` (`en`, `de`, `fr`, `it`, `es`, `es-MX`, `pt-BR`, `pl`, `ru`, `ko`, `ja`, `zh-TW`, `zh-CN`) including 12h/24h clock formatting — with zero external language files.
 - **Zero External Dependencies:** Statically linked C++ runtime (`/MT`) and procedural anti-aliased UI textures — just drop in one `.asi` file.
 
@@ -57,7 +59,7 @@ A lightweight C++ [ViceHook](https://github.com/0x000NULL/vicehook) plugin for *
 - **Visual Studio 2022** or **Visual Studio 2022 Build Tools** (Desktop development with C++ workload, MSVC x64)
 - **CMake 3.21+** (included with Visual Studio 2022)
 
-The required ViceHook SDK headers and import library are already included in `sdk/`, so no separate SDK download is needed.
+The required ViceHook SDK headers and import library are already included in `sdk/`, so no separate SDK download is needed. CMake downloads [MinHook](https://github.com/TsudaKageyu/minhook) 1.3.4 (needs Git) and links it in.
 
 ### Build Steps (Visual Studio 2022 Generator)
 
@@ -110,7 +112,6 @@ You can also trigger a release manually from the **Actions → Release → Run w
 - **v0.1.1 (Current):** Rear-door detection (excludes 2-door vehicles without rear doors), owned/last-used vehicle filter, animated rear-seat entry/exit, GTA VI-styled sleep dialog, seated sleep/wake animation, clock advance, health/stamina/focus recovery, 13-language support.
 - **Future ideas:**
   - Sky/clouds camera transition during time skip.
-  - Full internal sleep-deprivation / dark-eye-circles stat reset (once the safehouse bed stat hash is mapped).
   - Optional `.ini` configuration for hotkeys and detection radius.
 
 ---

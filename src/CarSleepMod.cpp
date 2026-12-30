@@ -1,7 +1,9 @@
 #include "CarSleepMod.h"
 #include "Logger.h"
+#include "PadGate.h"
 
 #include <windows.h>
+#include "main.h"
 
 #include <cstdio>
 
@@ -11,6 +13,9 @@ namespace {
 
 constexpr int kSleepOptionCount = 4;
 constexpr uint64_t kLanguagePollIntervalMs = 1000;
+constexpr uint64_t kPadHoldLeaseMs = 200;    // The D-Pad goes back to the game this soon after the last dialog frame
+constexpr uint64_t kAfterPhoneMs = 500;      // The press that put the phone away is not for the car
+constexpr uint64_t kSameOptionPressMs = 120; // One press heard both through ViceHook and from the game's pad
 
 constexpr CarSleepMod::SleepOption kSleepOptions[kSleepOptionCount] = {
     {0, 7},   // Morning (07:00)
@@ -53,6 +58,7 @@ void CarSleepMod::Initialize() {
 }
 
 void CarSleepMod::Shutdown() {
+    PadGate::Uninstall();
     m_bridge.Shutdown();
     m_currentTarget.reset();
     m_activeVehicle = Vehicle{};
@@ -191,6 +197,7 @@ void CarSleepMod::TransitionTo(SleepState nextState) {
         m_sleepAnimStoppedForWake = false;
         m_sleepEffectsApplied = false;
     } else if (nextState == SleepState::Idle) {
+        m_restRecord.Relax();
         m_bridge.StopSeatedSleepAnim(m_bridge.GetPlayerPed());
         m_activeVehicle = Vehicle{};
         m_activeVehicleModelKey = 0;
@@ -242,6 +249,8 @@ void CarSleepMod::OpenSleepDialogForCurrentClock() {
 
     // Preload the seated fall-asleep animation while the player selects the wake-up time.
     m_bridge.PreloadSeatedSleepAnim(m_bridge.GetPlayerPed());
+    PadGate::Forget();         // Presses from before the dialog are not choices.
+    m_restRecord.Prepare();    // The last-sleep record is looked for while the player chooses.
 
     Logger::Instance().Info(
         "Opened sleep dialog at %02d:%02d -> default option '%s' (%02d:00)",
@@ -266,6 +275,20 @@ void CarSleepMod::TickIdleOrPrompt(Ped playerPed, uint64_t now) {
         return;
     }
 
+    // With the phone in hand A opens an app and B leaves it. Taken for the rear door, A sent the player into the car and B
+    // cleared his tasks, which put the phone away under the game's phone script; the script then took it out again.
+    const bool phoneOut = m_bridge.IsPhoneOut(playerPed);
+    if (phoneOut != m_phoneOut) {
+        m_phoneOut = phoneOut;
+        Logger::Instance().Info(phoneOut ? "Phone out: no rear-seat prompt." : "Phone put away.");
+    }
+    if (phoneOut) m_phoneAwayAtMs = now + kAfterPhoneMs;
+    if (now < m_phoneAwayAtMs) {
+        m_currentTarget.reset();
+        TransitionTo(SleepState::Idle);
+        return;
+    }
+
     const Vec3 playerPos = m_bridge.GetEntityCoords(playerPed);
 
     if (now - m_lastScanMs >= m_config.scanIntervalMs) {
@@ -281,6 +304,9 @@ void CarSleepMod::TickIdleOrPrompt(Ped playerPed, uint64_t now) {
     }
 
     const LocalizedStrings& loc = Strings();
+    // Only now, with the game long running, so that hooks other mods put on the pad at start-up are already in place.
+    PadGate::Install(getGameBase());
+    PromptSight::Init(getGameBase());
     TransitionTo(SleepState::PromptVisible);
     m_bridge.ShowRestPrompt(loc.restPromptNative, loc.restPromptOverlay);
 
@@ -359,11 +385,21 @@ void CarSleepMod::TickSleepDialog(Ped playerPed, uint64_t now) {
 
     const LocalizedStrings& loc = Strings();
 
-    if (m_pendingOptionUp.exchange(false, std::memory_order_acq_rel)) {
+    PadGate::Hold(now + kPadHoldLeaseMs);
+    const bool padUp = PadGate::TakeUp();
+    const bool padDown = PadGate::TakeDown();
+    bool optionUp = m_pendingOptionUp.exchange(false, std::memory_order_acq_rel) || padUp;
+    bool optionDown = m_pendingOptionDown.exchange(false, std::memory_order_acq_rel) || padDown;
+    if ((optionUp || optionDown) && now - m_lastOptionPressMs < kSameOptionPressMs) {
+        optionUp = optionDown = false;
+    }
+    if (optionUp || optionDown) m_lastOptionPressMs = now;
+
+    if (optionUp) {
         m_selectedOptionIndex = (m_selectedOptionIndex + kSleepOptionCount - 1) % kSleepOptionCount;
         Logger::Instance().Info("Sleep option changed -> '%s'", loc.sleepUntilPrompts[m_selectedOptionIndex]);
     }
-    if (m_pendingOptionDown.exchange(false, std::memory_order_acq_rel)) {
+    if (optionDown) {
         m_selectedOptionIndex = (m_selectedOptionIndex + 1) % kSleepOptionCount;
         Logger::Instance().Info("Sleep option changed -> '%s'", loc.sleepUntilPrompts[m_selectedOptionIndex]);
     }
@@ -400,6 +436,7 @@ void CarSleepMod::TickSleepDialog(Ped playerPed, uint64_t now) {
 
 void CarSleepMod::TickSleeping(Ped playerPed, uint64_t /*now*/) {
     m_bridge.BlockAllMenuInputs();
+    PadGate::Hold(GetTickCount64() + kPadHoldLeaseMs);
 
     const uint64_t elapsed = m_stateActiveElapsedMs;
     const uint64_t preFadeEnd = m_config.sleepPreFadeMs;
@@ -440,6 +477,7 @@ void CarSleepMod::TickSleeping(Ped playerPed, uint64_t /*now*/) {
             const GameClock before = m_bridge.GetGameClock();
             m_bridge.AdvanceClockToHour(opt.targetHour, 0);
             m_bridge.RestoreRestedState(playerPed);
+            m_restRecord.Slept(GetTickCount64());
             const GameClock after = m_bridge.GetGameClock();
 
             Logger::Instance().Info(
@@ -500,6 +538,11 @@ void CarSleepMod::Tick() {
 
     RefreshLanguageIfNeeded(now);
     const Ped playerPed = m_bridge.GetPlayerPed();
+
+    if (PadGate::TakeAnyPress()) {
+        m_lastInputWasGamepad.store(true, std::memory_order_release);
+    }
+    m_restRecord.Tick(now, m_bridge.GetPlayedLead(), m_bridge.IsPlayerAlive(playerPed));
 
     switch (m_state) {
         case SleepState::Idle:

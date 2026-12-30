@@ -1,5 +1,7 @@
 #pragma once
 
+#include "PromptSight.h"
+
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -68,6 +70,8 @@ public:
     Ped GetPlayerPed() const;
     bool IsPlayerAlive(Ped ped) const;
     bool IsPlayerEligibleOnFoot(Ped ped) const;
+    // The phone is in the player's hand: A and B belong to it.
+    bool IsPhoneOut(Ped ped) const;
     bool IsPedInAnyVehicle(Ped ped) const;
     bool IsPedSittingInVehicle(Ped ped, Vehicle veh) const;
     bool IsPedGettingIntoVehicle(Ped ped) const;
@@ -95,6 +99,8 @@ public:
     uint32_t GetGameLanguageHash() const;
     GameClock GetGameClock() const;
     void AdvanceClockToHour(int targetHour, int targetMinute = 0) const;
+    // 0 = Jason, 1 = Lucia, -1 = neither, or the two are being switched.
+    int GetPlayedLead() const;
     void RestoreRestedState(Ped ped) const;
 
     // ---- Input, Visibility & Pad info ----
@@ -160,6 +166,7 @@ private:
         Vehicle lastVehA,
         Vehicle lastVehB,
         VehicleCandidate& out) const;
+    void WatchPrompt(const char* which, int handle, HiddenFor& sight);
     void DrawOverlayPrompt(const char* text) const;
 
     // Dynamically resolved ViceHook exports.
@@ -189,6 +196,8 @@ private:
     bool m_hasIsGameplayCamRendering = false;
     bool m_hasIsLoadingScreenActive = false;
     bool m_hasIsPedMale = false;
+    bool m_hasPhoneTask = false;
+    bool m_hasPhoneInHand = false;
     bool m_hasAnimDictNatives = false;
     bool m_hasPlayScriptedAnim = false;
     bool m_hasStopAnimTask = false;
@@ -229,11 +238,17 @@ private:
     std::string m_activeSleepConfirmLabel;
     std::string m_activeSleepBackLabel;
     bool m_sleepDialogNativeFailed = false;
+    HiddenFor m_sleepConfirmSight;
+    HiddenFor m_sleepBackSight;
 
     // Procedural anti-aliased UI textures (zero external assets).
     int m_texClockPill = -1;
     int m_texDpadUpDown = -1;
     int m_texArrowsUpDown = -1;
+    int m_texButtonA = -1;
+    int m_texButtonB = -1;
+    int m_texKeyConfirm = -1;
+    int m_texKeyBack = -1;
 
     // Active seated sleep animation state.
     uint32_t m_activeSleepAnimDict = 0;
