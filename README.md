@@ -4,7 +4,7 @@
 
 A lightweight C++ [ViceHook](https://github.com/0x000NULL/vicehook) plugin for **Grand Theft Auto VI** (Xbox Series build via Vodka / Larp) that lets you rest and sleep on the back seat of your car.
 
-> **Version:** `v0.2.0`  
+> **Version:** `v0.2.1`  
 > **Requirements:** [ViceHook](https://github.com/0x000NULL/vicehook/releases) `0.16.0` or newer (tested on `0.29.2`)
 
 ---
@@ -109,7 +109,8 @@ You can also trigger a release manually from the **Actions → Release → Run w
 
 ## Roadmap
 
-- **v0.2.0 (Current):** Full Tired-state & well-rested stamina/recharge restoration (updates internal last-sleep record on build 1.0.2.1 + mirrors native bed wake-up recovery), phone-aware rear-door prompts, hidden-prompt detection & fallback rows, and direct D-Pad support on Anachronic.
+- **v0.2.1 (Current):** Removed the `VEHICLE::GET_CLOSEST_VEHICLE` fallback (replaced with direct last-vehicle handle evaluation when `worldGetAll` is unavailable) to fix a `0xC0000005` crash on VISE / shims without `worldGetAll`.
+- **v0.2.0:** Full Tired-state & well-rested stamina/recharge restoration (updates internal last-sleep record on build 1.0.2.1 + mirrors native bed wake-up recovery), phone-aware rear-door prompts, hidden-prompt detection & fallback rows, and direct D-Pad support on Anachronic.
 - **v0.1.1:** Rear-door detection (excludes 2-door vehicles without rear doors), owned/last-used vehicle filter, animated rear-seat entry/exit, GTA VI-styled sleep dialog, seated sleep/wake animation, clock advance, 13-language support.
 - **Future ideas:**
   - Sky/clouds camera transition during time skip.

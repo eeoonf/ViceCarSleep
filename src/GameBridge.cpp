@@ -17,7 +17,6 @@ namespace {
 
 constexpr uint64_t kNativeGetEntityModel = 0x6DEF2C9A2589560Cull;
 constexpr uint64_t kNativeGetOffsetFromEntityGivenWorld = 0xD3651963B68394E5ull;
-constexpr uint64_t kNativeGetClosestVehicle = 0xC9BAE7E4AD0BA2FCull;
 constexpr uint64_t kNativeGetMaxPassengers = 0xEA19D1F9563AA0E3ull;
 constexpr uint64_t kNativeGetNumDoors = 0x187C68171888220Cull;
 constexpr uint64_t kNativeIsSeatFree = 0x355B131B1FAD3E4Eull;
@@ -424,7 +423,6 @@ void GameBridge::ResolveOptionalExports() {
 
 void GameBridge::ProbeNativeSupport() {
     m_hasGetOffsetFromEntity = nativeExists(kNativeGetOffsetFromEntityGivenWorld) != FALSE;
-    m_hasGetClosestVehicle = nativeExists(kNativeGetClosestVehicle) != FALSE;
     m_hasMaxPassengers = nativeExists(kNativeGetMaxPassengers) != FALSE;
     m_hasNumDoors = nativeExists(kNativeGetNumDoors) != FALSE;
     m_hasSeatFree = nativeExists(kNativeIsSeatFree) != FALSE;
@@ -1105,12 +1103,18 @@ std::optional<VehicleCandidate> GameBridge::FindNearbyRearSeatVehicle(
         return best;
     }
 
-    if (m_hasGetClosestVehicle) {
-        const Vector3 p{playerPos.x, playerPos.y, playerPos.z, 0.0f};
-        const Vehicle veh = VEHICLE::GET_CLOSEST_VEHICLE(p, cfg.scanRadius, 0, 70);
+    // Safe fallback when worldGetAll() is unavailable (e.g. older VISE/ViceHook shims):
+    // Do NOT call VEHICLE::GET_CLOSEST_VEHICLE with legacy GTA V flags, as it can null-dereference
+    // inside GTA VI 1.0.2.1 on mission/special vehicles (read 0x650 at +0x4BEBB60).
+    // Instead, directly evaluate the player's last-used vehicle handles.
+    for (const Vehicle veh : {lastVehA, lastVehB}) {
+        if (!veh.valid()) continue;
+        if (best.has_value() && best->handle == veh) continue;
         VehicleCandidate cand{};
         if (EvaluateVehicleCandidate(veh, playerPos, cfg, lastVehA, lastVehB, cand)) {
-            best = cand;
+            if (!best.has_value() || cand.distanceToRearDoor < best->distanceToRearDoor) {
+                best = cand;
+            }
         }
     }
 

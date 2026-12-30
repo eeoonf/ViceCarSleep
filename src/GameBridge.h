@@ -205,7 +205,6 @@ private:
     bool m_hasStopAnimTask = false;
     bool m_hasIsEntityPlayingAnim = false;
     bool m_hasGetOffsetFromEntity = false;
-    bool m_hasGetClosestVehicle = false;
     bool m_hasMaxPassengers = false;
     bool m_hasNumDoors = false;
     bool m_hasSeatFree = false;
