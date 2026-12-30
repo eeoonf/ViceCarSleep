@@ -4,7 +4,7 @@
 
 A lightweight C++ [ViceHook](https://github.com/0x000NULL/vicehook) plugin for **Grand Theft Auto VI** (Xbox Series build via Vodka / Larp) that lets you rest and sleep on the back seat of your car.
 
-> **Version:** `v0.1.1`  
+> **Version:** `v0.2.0`  
 > **Requirements:** [ViceHook](https://github.com/0x000NULL/vicehook/releases) `0.16.0` or newer (tested on `0.29.2`)
 
 ---
@@ -23,7 +23,7 @@ A lightweight C++ [ViceHook](https://github.com/0x000NULL/vicehook) plugin for *
   - Draws a row itself when another prompt of the game takes its button (next to a petrol pump, for one).
   - Smart default wake-up target based on current time of day (**Morning 07:00**, **Noon 12:00**, **Evening 19:00**, **Night 00:00**).
   - Automatically hides when opening the Pause Menu, Settings, or Map, and closes cleanly right after waking up.
-- **Time Skip & Recovery:** Advances the in-game clock to the chosen time of day and restores health, stamina, and focus. The character is no longer Tired (game build 1.0.2.1).
+- **Time Skip & Full Rested-State Recovery:** Advances the in-game clock to the chosen time of day, clears the character's Tired state by updating their internal last-sleep record (game build 1.0.2.1), and restores health, full well-rested stamina cap, recharge rates, and focus.
 - **All 13 Game Languages Built-In:** Automatically detects the active GTA VI language live via `LOCALIZATION::GET_CURRENT_LANGUAGE()` (`en`, `de`, `fr`, `it`, `es`, `es-MX`, `pt-BR`, `pl`, `ru`, `ko`, `ja`, `zh-TW`, `zh-CN`) including 12h/24h clock formatting — with zero external language files.
 - **Zero External Dependencies:** Statically linked C++ runtime (`/MT`) and procedural anti-aliased UI textures — just drop in one `.asi` file.
 
@@ -109,7 +109,8 @@ You can also trigger a release manually from the **Actions → Release → Run w
 
 ## Roadmap
 
-- **v0.1.1 (Current):** Rear-door detection (excludes 2-door vehicles without rear doors), owned/last-used vehicle filter, animated rear-seat entry/exit, GTA VI-styled sleep dialog, seated sleep/wake animation, clock advance, health/stamina/focus recovery, 13-language support.
+- **v0.2.0 (Current):** Full Tired-state & well-rested stamina/recharge restoration (updates internal last-sleep record on build 1.0.2.1 + mirrors native bed wake-up recovery), phone-aware rear-door prompts, hidden-prompt detection & fallback rows, and direct D-Pad support on Anachronic.
+- **v0.1.1:** Rear-door detection (excludes 2-door vehicles without rear doors), owned/last-used vehicle filter, animated rear-seat entry/exit, GTA VI-styled sleep dialog, seated sleep/wake animation, clock advance, 13-language support.
 - **Future ideas:**
   - Sky/clouds camera transition during time skip.
   - Optional `.ini` configuration for hotkeys and detection radius.

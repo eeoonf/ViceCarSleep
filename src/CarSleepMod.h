@@ -30,6 +30,8 @@ struct ModConfig {
     uint64_t fadeOutMs = 900;             // Smooth fade to black duration
     uint64_t sleepHoldMs = 700;           // Hold black screen while time skips
     uint64_t fadeInMs = 950;              // Smooth fade back in duration (ped sits upright near the end)
+    uint64_t postSleepGuardMs = 20000;    // Guard window to beat delayed game fatigue tick after clock skip
+    uint64_t postSleepCheckMs = 500;      // Poll cadence during post-sleep guard window
     RearZoneConfig rearZone{};
 };
 
@@ -66,6 +68,7 @@ private:
 
     void StartEnteringRear(Ped playerPed, const VehicleCandidate& target, const Vec3& playerPos);
     void OpenSleepDialogForCurrentClock();
+    void TickPostSleepRestedGuard(Ped playerPed, uint64_t now);
     void ClearPendingInputs();
 
     static int DefaultOptionIndexForHour(int currentHour);
@@ -95,6 +98,12 @@ private:
     bool m_sleepAnimFallbackTried = false;
     bool m_sleepAnimStoppedForWake = false;
     bool m_sleepEffectsApplied = false;
+
+    uint64_t m_postSleepGuardUntilMs = 0;
+    uint64_t m_lastPostSleepCheckMs = 0;
+    float m_expectedRestedMaxStamina = -1.0f;
+    int m_postSleepGuardCharHash = 0;
+    bool m_postSleepOnFootReapplied = false;
 
     std::atomic<bool> m_pendingConfirm{false};
     std::atomic<bool> m_pendingCancel{false};

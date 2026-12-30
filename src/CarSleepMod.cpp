@@ -46,6 +46,11 @@ void CarSleepMod::Initialize() {
     m_sleepAnimFallbackTried = false;
     m_sleepAnimStoppedForWake = false;
     m_sleepEffectsApplied = false;
+    m_postSleepGuardUntilMs = 0;
+    m_lastPostSleepCheckMs = 0;
+    m_expectedRestedMaxStamina = -1.0f;
+    m_postSleepGuardCharHash = 0;
+    m_postSleepOnFootReapplied = false;
     m_pauseOverlayHideUntilMs = 0;
     m_pendingPauseHide.store(false, std::memory_order_release);
     m_lastInputWasGamepad.store(m_bridge.IsGamepadActive(), std::memory_order_release);
@@ -62,6 +67,9 @@ void CarSleepMod::Shutdown() {
     m_bridge.Shutdown();
     m_currentTarget.reset();
     m_activeVehicle = Vehicle{};
+    m_postSleepGuardUntilMs = 0;
+    m_expectedRestedMaxStamina = -1.0f;
+    m_postSleepGuardCharHash = 0;
     m_state = SleepState::Idle;
     ClearPendingInputs();
 }
@@ -434,9 +442,9 @@ void CarSleepMod::TickSleepDialog(Ped playerPed, uint64_t now) {
     }
 }
 
-void CarSleepMod::TickSleeping(Ped playerPed, uint64_t /*now*/) {
+void CarSleepMod::TickSleeping(Ped playerPed, uint64_t now) {
     m_bridge.BlockAllMenuInputs();
-    PadGate::Hold(GetTickCount64() + kPadHoldLeaseMs);
+    PadGate::Hold(now + kPadHoldLeaseMs);
 
     const uint64_t elapsed = m_stateActiveElapsedMs;
     const uint64_t preFadeEnd = m_config.sleepPreFadeMs;
@@ -476,9 +484,15 @@ void CarSleepMod::TickSleeping(Ped playerPed, uint64_t /*now*/) {
             m_sleepEffectsApplied = true;
             const GameClock before = m_bridge.GetGameClock();
             m_bridge.AdvanceClockToHour(opt.targetHour, 0);
-            m_bridge.RestoreRestedState(playerPed);
-            m_restRecord.Slept(GetTickCount64());
+            const float restedMaxStamina = m_bridge.RestoreRestedState(playerPed);
+            m_restRecord.Slept(now);
             const GameClock after = m_bridge.GetGameClock();
+
+            m_expectedRestedMaxStamina = restedMaxStamina;
+            m_postSleepGuardCharHash = m_bridge.GetPlayerCharacterHash();
+            m_postSleepGuardUntilMs = now + m_config.postSleepGuardMs;
+            m_lastPostSleepCheckMs = now;
+            m_postSleepOnFootReapplied = false;
 
             Logger::Instance().Info(
                 "Slept in vehicle 0x%016llX (%s): clock %02d:%02d -> %02d:%02d",
@@ -528,6 +542,37 @@ void CarSleepMod::TickExitingRear(Ped playerPed, uint64_t now) {
     }
 }
 
+void CarSleepMod::TickPostSleepRestedGuard(Ped playerPed, uint64_t now) {
+    if (m_postSleepGuardUntilMs == 0) {
+        return;
+    }
+    if (now >= m_postSleepGuardUntilMs) {
+        m_postSleepGuardUntilMs = 0;
+        return;
+    }
+    if (now - m_lastPostSleepCheckMs < m_config.postSleepCheckMs) {
+        return;
+    }
+    m_lastPostSleepCheckMs = now;
+
+    if (!m_bridge.IsPlayerAlive(playerPed)) {
+        m_postSleepGuardUntilMs = 0;
+        return;
+    }
+    if (m_postSleepGuardCharHash != 0 && m_bridge.GetPlayerCharacterHash() != m_postSleepGuardCharHash) {
+        // Player switched character; stop guarding the previous character's stamina cap.
+        m_postSleepGuardUntilMs = 0;
+        return;
+    }
+
+    const bool justSteppedOut = (!m_postSleepOnFootReapplied && !m_bridge.IsPedInAnyVehicle(playerPed));
+    if (justSteppedOut) {
+        m_postSleepOnFootReapplied = true;
+    }
+
+    m_bridge.ReassertRestedStateIfPenalized(playerPed, m_expectedRestedMaxStamina, justSteppedOut);
+}
+
 void CarSleepMod::Tick() {
     const uint64_t now = GetTickCount64();
     // Clamp per-frame delta so pausing the game does not falsely expire active timers/fades.
@@ -543,6 +588,9 @@ void CarSleepMod::Tick() {
         m_lastInputWasGamepad.store(true, std::memory_order_release);
     }
     m_restRecord.Tick(now, m_bridge.GetPlayedLead(), m_bridge.IsPlayerAlive(playerPed));
+    if (m_state != SleepState::Sleeping) {
+        TickPostSleepRestedGuard(playerPed, now);
+    }
 
     switch (m_state) {
         case SleepState::Idle:

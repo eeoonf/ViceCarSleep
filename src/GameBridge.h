@@ -97,11 +97,13 @@ public:
 
     // ---- Clock, Language & Restoration (Stage 3) ----
     uint32_t GetGameLanguageHash() const;
+    int GetPlayerCharacterHash() const;
     GameClock GetGameClock() const;
     void AdvanceClockToHour(int targetHour, int targetMinute = 0) const;
     // 0 = Jason, 1 = Lucia, -1 = neither, or the two are being switched.
     int GetPlayedLead() const;
-    void RestoreRestedState(Ped ped) const;
+    float RestoreRestedState(Ped ped) const;
+    bool ReassertRestedStateIfPenalized(Ped ped, float& expectedMaxStamina, bool forceReapply = false) const;
 
     // ---- Input, Visibility & Pad info ----
     bool IsGamepadActive() const;
@@ -221,8 +223,18 @@ private:
     bool m_hasAdvanceClockTo = false;
     bool m_hasSetClockTime = false;
     bool m_hasRestoreStamina = false;
-    bool m_hasResetStamina = false;
     bool m_hasStaminaMultipliers = false;
+    bool m_hasGetStaminaRechargeMult = false;
+    bool m_hasSetHealthRechargeMult = false;
+    bool m_hasSetWellRested = false;
+    bool m_hasSetPedRestedFlag = false;
+    bool m_hasPostSleepPedFlag = false;
+    bool m_hasSetCharNeedFloat = false;
+    bool m_hasGetPlayerCharHash = false;
+    bool m_hasClearPedBlood = false;
+    bool m_hasClearPedStatusEffect = false;
+    bool m_hasApplyPedStatusEffect = false;
+    bool m_hasSetPedBlackboardBool = false;
     bool m_hasChargeFocus = false;
     bool m_hasClearFacialOverride = false;
     bool m_hasSetPedSweat = false;

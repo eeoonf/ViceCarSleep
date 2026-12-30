@@ -35,12 +35,30 @@ constexpr uint64_t kNativeIsPedSittingInVehicle = 0x86DCF03D57F755E2ull;
 constexpr uint64_t kNativeAdvanceClockTimeTo = 0x1772F4E2FE7B8AF5ull;
 constexpr uint64_t kNativeSetClockTime = 0x04D21127C5AD3A60ull;
 constexpr uint64_t kNativeRestorePedStamina = 0x76405DE098A97F2Full;
-constexpr uint64_t kNativeResetPedStamina = 0x38FC39F2C9AEC500ull;
 constexpr uint64_t kNativeSetStaminaDepletionMult = 0x7A276DB410A5C2DDull;
 constexpr uint64_t kNativeSetStaminaRechargeMult = 0xC5754B5BCBA36066ull;
+constexpr uint64_t kNativeGetStaminaRechargeMult = 0x09CB540F1897814Dull;
+constexpr uint64_t kNativeSetHealthRechargeMult = 0x57C5EAAF21E4E6F8ull;
+constexpr uint64_t kNativeSetPlayerWellRested = 0x5C7300FDB87C96D6ull;
+constexpr uint64_t kNativeSetPedRestedFlag = 0x560614D4B5362510ull;
+constexpr uint64_t kNativePostSleepPedFlag = 0xF3EC1BE581569450ull;
+constexpr uint64_t kNativeSetCharNeedFloat = 0x5599F0AA2537F0C7ull;
+constexpr uint64_t kNativeGetPlayerCharHash = 0x6BB683FC651CCE47ull;
+constexpr uint64_t kNativeClearPedBloodDamage = 0x5A5BA7E8701DD98Aull;
+constexpr uint64_t kNativeClearPedStatusEffect = 0x82DF070BC4BF6B97ull;
+constexpr uint64_t kNativeApplyPedStatusEffect = 0xE742272164C8B8F5ull;
+constexpr uint64_t kNativeSetPedBlackboardBool = 0xE734F08A346BFE06ull;
 constexpr uint64_t kNativeChargeSpecialAbility = 0x8C63A2329E25363Cull;
 constexpr uint64_t kNativeClearFacialIdleOverride = 0xE114E7D08D9DA933ull;
 constexpr uint64_t kNativeSetPedSweat = 0xA69C82E0D84FBFA0ull;
+
+// Character fatigue/need & wake-up status-effect hashes from GTA VI's native bed sleep script.
+constexpr uint32_t kSleepCharNeedHashA = 0x6B1510E2u;
+constexpr uint32_t kSleepCharNeedHashB = 0x186C51D3u;
+constexpr int kSleepClearEffectHashes[4] = {1413458616, 2028854094, -651744985, 1890023993};
+constexpr int kSleepRestedEffectHash = -419870448;
+constexpr int kSleepBlackboardBoolA = 1765278033;
+constexpr int kSleepBlackboardBoolB = 249362149;
 constexpr uint64_t kNativeIsGameplayCamRendering = 0xB7CB1BED799F158Eull;
 constexpr uint64_t kNativeIsLoadingScreenActive = 0x6F9A64F38E2B40A7ull;
 constexpr uint64_t kNativeIsPedRunningPhoneTask = 0x7D0DA88AD501AD08ull;
@@ -424,9 +442,19 @@ void GameBridge::ProbeNativeSupport() {
     m_hasAdvanceClockTo = nativeExists(kNativeAdvanceClockTimeTo) != FALSE;
     m_hasSetClockTime = nativeExists(kNativeSetClockTime) != FALSE;
     m_hasRestoreStamina = nativeExists(kNativeRestorePedStamina) != FALSE;
-    m_hasResetStamina = nativeExists(kNativeResetPedStamina) != FALSE;
     m_hasStaminaMultipliers = nativeExists(kNativeSetStaminaDepletionMult) != FALSE &&
                               nativeExists(kNativeSetStaminaRechargeMult) != FALSE;
+    m_hasGetStaminaRechargeMult = nativeExists(kNativeGetStaminaRechargeMult) != FALSE;
+    m_hasSetHealthRechargeMult = nativeExists(kNativeSetHealthRechargeMult) != FALSE;
+    m_hasSetWellRested = nativeExists(kNativeSetPlayerWellRested) != FALSE;
+    m_hasSetPedRestedFlag = nativeExists(kNativeSetPedRestedFlag) != FALSE;
+    m_hasPostSleepPedFlag = nativeExists(kNativePostSleepPedFlag) != FALSE;
+    m_hasSetCharNeedFloat = nativeExists(kNativeSetCharNeedFloat) != FALSE;
+    m_hasGetPlayerCharHash = nativeExists(kNativeGetPlayerCharHash) != FALSE;
+    m_hasClearPedBlood = nativeExists(kNativeClearPedBloodDamage) != FALSE;
+    m_hasClearPedStatusEffect = nativeExists(kNativeClearPedStatusEffect) != FALSE;
+    m_hasApplyPedStatusEffect = nativeExists(kNativeApplyPedStatusEffect) != FALSE;
+    m_hasSetPedBlackboardBool = nativeExists(kNativeSetPedBlackboardBool) != FALSE;
     m_hasChargeFocus = nativeExists(kNativeChargeSpecialAbility) != FALSE;
     m_hasClearFacialOverride = nativeExists(kNativeClearFacialIdleOverride) != FALSE;
     m_hasSetPedSweat = nativeExists(kNativeSetPedSweat) != FALSE;
@@ -444,7 +472,7 @@ void GameBridge::ProbeNativeSupport() {
 
     Logger::Instance().Info(
         "Native probe: offset=%d, maxPass=%d, doors=%d, seatFree=%d, lock=%d, lastVeh=%d/%d, blip=%d, lang=%d, "
-        "enterVeh=%d, leaveVeh=%d, sitting=%d, advClock=%d, setClock=%d, stamina=%d, focus=%d, anim=%d/%d",
+        "enterVeh=%d, leaveVeh=%d, sitting=%d, advClock=%d, setClock=%d, stamina=%d, rested=%d/%d/%d, focus=%d, anim=%d/%d",
         m_hasGetOffsetFromEntity ? 1 : 0,
         m_hasMaxPassengers ? 1 : 0,
         m_hasNumDoors ? 1 : 0,
@@ -460,6 +488,9 @@ void GameBridge::ProbeNativeSupport() {
         m_hasAdvanceClockTo ? 1 : 0,
         m_hasSetClockTime ? 1 : 0,
         m_hasRestoreStamina ? 1 : 0,
+        m_hasSetWellRested ? 1 : 0,
+        m_hasSetPedRestedFlag ? 1 : 0,
+        m_hasSetHealthRechargeMult ? 1 : 0,
         m_hasChargeFocus ? 1 : 0,
         m_hasAnimDictNatives ? 1 : 0,
         m_hasPlayScriptedAnim ? 1 : 0);
@@ -720,38 +751,82 @@ void GameBridge::AdvanceClockToHour(int targetHour, int targetMinute) const {
     }
 }
 
+int GameBridge::GetPlayerCharacterHash() const {
+    if (!m_hasGetPlayerCharHash) return 0;
+    return PLAYER::VI_GET_PLAYER_CHARACTER_HASH(PLAYER::GET_PLAYER_INDEX());
+}
+
 int GameBridge::GetPlayedLead() const {
     if (STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() != FALSE) return -1;
-    switch (static_cast<uint32_t>(PLAYER::VI_GET_PLAYER_CHARACTER_HASH(PLAYER::GET_PLAYER_INDEX()))) {
+    switch (static_cast<uint32_t>(GetPlayerCharacterHash())) {
         case 0x072B3FF4u: return 0;
         case 0xD058819Fu: return 1;
         default: return -1;
     }
 }
 
-void GameBridge::RestoreRestedState(Ped ped) const {
-    if (!IsPlayerAlive(ped)) return;
+float GameBridge::RestoreRestedState(Ped ped) const {
+    if (!IsPlayerAlive(ped)) return -1.0f;
 
     const int hpBefore = ENTITY::GET_ENTITY_HEALTH(ped);
     const int maxHp = ENTITY::GET_ENTITY_MAX_HEALTH(ped, FALSE);
-    if (maxHp > 0) {
-        ENTITY::SET_ENTITY_HEALTH(ped, maxHp, Entity{}, FALSE, FALSE);
-    }
-
     const float stamBefore = m_hasRestoreStamina ? PED::_GET_PED_STAMINA(ped) : -1.0f;
     const float maxStamBefore = m_hasRestoreStamina ? PED::_GET_PED_MAX_STAMINA(ped) : -1.0f;
+    const float rechargeBefore = m_hasGetStaminaRechargeMult ? PED::_GET_STAMINA_RECHARGE_MULTIPLIER(ped) : -1.0f;
+
+    // Mirror GTA VI's native safehouse bed wake-up sequence to clear immediate fatigue penalties:
+    // restore recharge multipliers, clear character fatigue floats, and toggle the well-rested stamina boost.
     if (m_hasStaminaMultipliers) {
         PED::_SET_STAMINA_DEPLETION_MULTIPLIER(ped, 1.0f);
         PED::_SET_STAMINA_RECHARGE_MULTIPLIER(ped, 1.0f);
     }
-    if (m_hasResetStamina) {
-        PED::_RESET_PED_STAMINA(ped);
+    if (m_hasSetHealthRechargeMult) {
+        PED::_SET_HEALTH_RECHARGE_MULTIPLIER(ped, 1.0f);
     }
+    if (m_hasSetPedRestedFlag) {
+        vh::invoke<void>(kNativeSetPedRestedFlag, ped, TRUE);
+    }
+    if (m_hasSetCharNeedFloat && m_hasGetPlayerCharHash) {
+        const int charHash = GetPlayerCharacterHash();
+        if (charHash != 0) {
+            vh::invoke<void>(kNativeSetCharNeedFloat, charHash, static_cast<Hash>(kSleepCharNeedHashA), 0.0f);
+            vh::invoke<void>(kNativeSetCharNeedFloat, charHash, static_cast<Hash>(kSleepCharNeedHashB), 0.0f);
+        }
+    }
+    if (m_hasClearPedBlood) {
+        PED::CLEAR_PED_BLOOD_DAMAGE(ped);
+    }
+    if (m_hasPostSleepPedFlag) {
+        vh::invoke<void>(kNativePostSleepPedFlag, ped, TRUE);
+    }
+    if (m_hasSetWellRested) {
+        vh::invoke<void>(kNativeSetPlayerWellRested, ped, TRUE, TRUE);
+    }
+    if (m_hasClearPedStatusEffect) {
+        for (int effectHash : kSleepClearEffectHashes) {
+            vh::invoke<void>(kNativeClearPedStatusEffect, ped, effectHash, Entity{});
+        }
+    }
+    if (m_hasApplyPedStatusEffect) {
+        vh::invoke<void>(kNativeApplyPedStatusEffect, ped, kSleepRestedEffectHash, Entity{});
+    }
+    if (m_hasSetPedBlackboardBool) {
+        PED::_SET_PED_BLACKBOARD_BOOL(ped, kSleepBlackboardBoolA, FALSE, -1);
+        PED::_SET_PED_BLACKBOARD_BOOL(ped, kSleepBlackboardBoolB, FALSE, -1);
+    }
+
+    if (maxHp > 0) {
+        ENTITY::SET_ENTITY_HEALTH(ped, maxHp, Entity{}, FALSE, FALSE);
+    }
+    // Note: Do NOT call _RESET_PED_STAMINA here; it resets stamina modifiers (wiping the +25% well-rested boost)
+    // and GTA VI's native bed sleep script never calls it. _RESTORE_PED_STAMINA refills to the current max.
     if (m_hasRestoreStamina) {
         PED::_RESTORE_PED_STAMINA(ped, 100.0f);
     }
+
     const float stamAfter = m_hasRestoreStamina ? PED::_GET_PED_STAMINA(ped) : -1.0f;
     const float maxStamAfter = m_hasRestoreStamina ? PED::_GET_PED_MAX_STAMINA(ped) : -1.0f;
+    const float rechargeAfter = m_hasGetStaminaRechargeMult ? PED::_GET_STAMINA_RECHARGE_MULTIPLIER(ped) : -1.0f;
 
     const float focusBefore = m_hasChargeFocus ? PLAYER::VI_GET_PLAYER_SPECIAL_ABILITY_AMOUNT(ped, 0) : -1.0f;
     if (m_hasChargeFocus) {
@@ -767,7 +842,8 @@ void GameBridge::RestoreRestedState(Ped ped) const {
     }
 
     Logger::Instance().Info(
-        "Restored rested state: health %d -> %d/%d, stamina %.1f/%.1f -> %.1f/%.1f, focus %.1f -> %.1f",
+        "Restored rested state: health %d -> %d/%d, stamina %.1f/%.1f -> %.1f/%.1f, "
+        "recharge %.2f -> %.2f, focus %.1f -> %.1f",
         hpBefore,
         ENTITY::GET_ENTITY_HEALTH(ped),
         maxHp,
@@ -775,8 +851,84 @@ void GameBridge::RestoreRestedState(Ped ped) const {
         maxStamBefore,
         stamAfter,
         maxStamAfter,
+        rechargeBefore,
+        rechargeAfter,
         focusBefore,
         focusAfter);
+
+    return maxStamAfter;
+}
+
+bool GameBridge::ReassertRestedStateIfPenalized(Ped ped, float& expectedMaxStamina, bool forceReapply) const {
+    if (!IsPlayerAlive(ped)) return false;
+
+    const float maxStamNow = m_hasRestoreStamina ? PED::_GET_PED_MAX_STAMINA(ped) : -1.0f;
+    const float rechargeNow = m_hasGetStaminaRechargeMult ? PED::_GET_STAMINA_RECHARGE_MULTIPLIER(ped) : 1.0f;
+
+    const bool maxDropped = (expectedMaxStamina > 0.0f && maxStamNow > 0.0f && maxStamNow < expectedMaxStamina - 1.0f);
+    const bool rechargeDropped = (m_hasGetStaminaRechargeMult && rechargeNow < 0.99f);
+    if (!forceReapply && !maxDropped && !rechargeDropped) {
+        return false;
+    }
+
+    if (m_hasStaminaMultipliers) {
+        PED::_SET_STAMINA_DEPLETION_MULTIPLIER(ped, 1.0f);
+        PED::_SET_STAMINA_RECHARGE_MULTIPLIER(ped, 1.0f);
+    }
+    if (m_hasSetHealthRechargeMult) {
+        PED::_SET_HEALTH_RECHARGE_MULTIPLIER(ped, 1.0f);
+    }
+    if (m_hasSetPedRestedFlag) {
+        vh::invoke<void>(kNativeSetPedRestedFlag, ped, TRUE);
+    }
+    if (m_hasSetCharNeedFloat && m_hasGetPlayerCharHash) {
+        const int charHash = GetPlayerCharacterHash();
+        if (charHash != 0) {
+            vh::invoke<void>(kNativeSetCharNeedFloat, charHash, static_cast<Hash>(kSleepCharNeedHashA), 0.0f);
+            vh::invoke<void>(kNativeSetCharNeedFloat, charHash, static_cast<Hash>(kSleepCharNeedHashB), 0.0f);
+        }
+    }
+    if (m_hasPostSleepPedFlag) {
+        vh::invoke<void>(kNativePostSleepPedFlag, ped, TRUE);
+    }
+    if (m_hasSetWellRested) {
+        vh::invoke<void>(kNativeSetPlayerWellRested, ped, TRUE, TRUE);
+    }
+    if (m_hasClearPedStatusEffect) {
+        for (int effectHash : kSleepClearEffectHashes) {
+            vh::invoke<void>(kNativeClearPedStatusEffect, ped, effectHash, Entity{});
+        }
+    }
+    if (m_hasApplyPedStatusEffect) {
+        vh::invoke<void>(kNativeApplyPedStatusEffect, ped, kSleepRestedEffectHash, Entity{});
+    }
+    if (m_hasSetPedBlackboardBool) {
+        PED::_SET_PED_BLACKBOARD_BOOL(ped, kSleepBlackboardBoolA, FALSE, -1);
+        PED::_SET_PED_BLACKBOARD_BOOL(ped, kSleepBlackboardBoolB, FALSE, -1);
+    }
+    if (m_hasRestoreStamina) {
+        PED::_RESTORE_PED_STAMINA(ped, 100.0f);
+    }
+
+    const float maxStamAfter = m_hasRestoreStamina ? PED::_GET_PED_MAX_STAMINA(ped) : -1.0f;
+    const float rechargeAfter = m_hasGetStaminaRechargeMult ? PED::_GET_STAMINA_RECHARGE_MULTIPLIER(ped) : -1.0f;
+    // Sync baseline to the post-assert cap so unrelated drops (e.g. hunger ticks) don't spam re-asserts.
+    if (maxStamAfter > 0.0f) {
+        expectedMaxStamina = maxStamAfter;
+    }
+
+    const bool actuallyRestored =
+        (maxStamAfter > maxStamNow + 0.5f) || (rechargeAfter > rechargeNow + 0.01f);
+    if (actuallyRestored) {
+        Logger::Instance().Info(
+            "Re-asserted rested state (%s): maxStamina %.1f -> %.1f, recharge %.2f -> %.2f",
+            forceReapply ? "post-exit" : "fatigue-tick",
+            maxStamNow,
+            maxStamAfter,
+            rechargeNow,
+            rechargeAfter);
+    }
+    return actuallyRestored;
 }
 
 bool GameBridge::IsGamepadActive() const {
